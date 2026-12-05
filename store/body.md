@@ -52,6 +52,15 @@
 
 この道具は、そのCSVを住所から引ける形に変えただけです。ただし、変えるときに「分からないもの」を混ぜないようにしています。
 
+### AI に読ませる窓口（MCP）
+
+kshuro_mcp.php（1ファイル・依存なし）で、Claude Code・Claude Desktop・Codex などの AI から、画面と同じ検索を呼べます。
+- **shuro_search** … 住所から、通える範囲の事業所を距離順に（定員・営業時間・電話・サイト）
+- **shuro_city** … 市区町村の種別ごとの件数と定員、公表件数の推移、消えた事業所
+- **shuro_office** … 事業所1件の中身
+
+「名古屋市中川区に住む方の相談。通える範囲の就労継続支援B型を、定員と営業時間つきで一覧にして」のように頼めます。空き状況は公表されていないので返さず、「空いている」と言わないよう AI に指示しています。窓口そのものはデータベースを読むだけで、外に出るのは住所を緯度経度に直すための国土地理院の住所検索だけです。
+
 ### 置き方（3分）
 
 1. `kshuro.php` と `kshuro_data/` を置く
@@ -81,6 +90,7 @@ python3 scripts/build_db.py
 ### 同梱物
 
 - `kshuro.php`（アプリ本体・1ファイル）
+- `kshuro_mcp.php`（AI に読ませる窓口）
 - `kshuro_data/kshuro.sqlite`（30,867事業所＋推移＋消えた事業所・約23MB）
 - `scripts/fetch_sfk.py`・`scripts/build_db.py`（データ更新用のPython）
 - `images/ogp/kshuro.png`（OGP画像）
