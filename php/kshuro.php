@@ -318,6 +318,9 @@ function bars($series, $tps) {
     echo '</div>';
 }
 
+// AI の窓口（kshuro_mcp.php）から部品として読み込まれたときは、ここで止める（画面は出さない）
+if (defined('KSHURO_AS_LIBRARY')) { return; }
+
 // ── ルーティング ───────────────────────────────────────
 $NAT = national($db, $LATEST);
 $path = isset($_SERVER['PATH_INFO']) ? trim($_SERVER['PATH_INFO'], '/') : '';
