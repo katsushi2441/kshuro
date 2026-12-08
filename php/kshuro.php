@@ -268,6 +268,10 @@ function foot_html() {
        . '空き状況・工賃・賃金は公表データに含まれないため、このサイトでは表示しません。</p>';
     echo '<p class="src">提供: <a href="https://exbridge.jp/">株式会社エクスブリッジ</a>（名古屋市）／'
        . '<a href="https://kappstore.exbridge.jp/app.php?id=790cee5b922df2e4&amp;ref=kshuro">オンプレミス版</a>もあります。</p>';
+    // X-Direct の案内（2026-12-08。当社の公開先で動いているときだけ。配布版を置いたサイトには出さない。入れ方は kurage_web/scripts/insert_xd_link.py と同じ文面）
+    if (($_SERVER['HTTP_HOST'] ?? '') === 'kurage.exbridge.jp') {
+        echo '<p class="src">エクスブリッジは、工具・計測機器の通販 <a href="https://www.exdirect.net/#ref=xd-line-kshuro">X-Direct（エックスダイレクト）</a> も運営しています。</p>';
+    }
     echo '</div></footer></body></html>';
 }
 
