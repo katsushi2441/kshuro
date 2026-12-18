@@ -537,7 +537,7 @@ if (preg_match('#^pref/([^/]+)$#', $path, $m)) {
 
     $title = $pref . 'の就労継続支援A型・B型事業所一覧（市区町村別・' . n($total) . 'か所）';
     $desc = $pref . 'の就労継続支援A型' . n($a) . 'か所、B型' . n($b) . 'か所など計' . n($total) . 'か所を市区町村別にまとめました。'
-          . '定員・住所・電話つき。2024年3月末より後に公表データから消えた事業所は' . n($gone_after) . '件。' . tp_label($LATEST) . '時点。';
+          . '定員・住所・電話つき。公表データから消えた事業所のうち、最後に公表されたのが2024年3月末以降のものは' . n($gone_after) . '件。' . tp_label($LATEST) . '時点。';
     head_html($title . '｜' . $SITE, $desc, '/pref/' . rawurlencode($pref));
     echo '<h1>' . h($pref) . 'の就労支援事業所</h1>';
     echo '<p class="lead">' . h(tp_label($LATEST)) . '時点で公表されている事業所を市区町村別にまとめました。</p>';
@@ -570,11 +570,11 @@ if (preg_match('#^pref/([^/]+)$#', $path, $m)) {
     if ($gone_n) {
         echo '<h2>公表データから消えた事業所</h2>';
         echo '<p class="lead">' . h($pref) . 'では、これまでに<strong>' . n($gone_n) . '件</strong>が公表データから消えています'
-           . '（うち2024年3月末より後が' . n($gone_after) . '件）。<strong>消えた理由は公表されていません。</strong></p>';
+           . '（うち最後に公表されたのが2024年3月末以降のものが' . n($gone_after) . '件）。<strong>消えた理由は公表されていません。</strong></p>';
         $capq = $db->prepare("SELECT sum(capacity) FROM gone WHERE pref=? AND last_tp>='202403'");
         $capq->execute(array($pref));
         $cap_gone = (int)$capq->fetchColumn();
-        if ($cap_gone) { echo '<p class="lead">2024年3月末より後に消えた事業所の定員を足すと<strong>' . n($cap_gone) . '人分</strong>です（最後に公表されたときの定員の合計で、そこで働いていた人数ではありません）。</p>'; }
+        if ($cap_gone) { echo '<p class="lead">最後に公表されたのが2024年3月末以降の、消えた事業所の定員を足すと<strong>' . n($cap_gone) . '人分</strong>です（最後に公表されたときの定員の合計で、そこで働いていた人数ではありません）。</p>'; }
         echo '<div class="tscroll"><table class="t"><thead><tr><th>最後に公表された時点</th><th>種別</th><th>事業所名</th><th class="n">定員</th><th>所在</th></tr></thead><tbody>';
         $st = $db->prepare('SELECT kind, name, city, capacity, last_tp FROM gone WHERE pref=? ORDER BY last_tp DESC, city, kind, name LIMIT 300');
         $st->execute(array($pref));
@@ -704,11 +704,11 @@ if (preg_match('#^city/([^/]+)/([^/]+)(?:/([^/]+))?$#', $path, $m)) {
             $recent = 0;
             foreach ($s['gone'] as $g) { if ($g['last_tp'] >= '202403') { $recent++; } }
             echo '<p class="lead">前の時点には載っていて、' . h(tp_label($LATEST)) . '時点には載っていない事業所です。'
-               . '2024年3月末より後に消えたのは<strong>' . n($recent) . '件</strong>です。'
+               . 'そのうち最後に公表されたのが2024年3月末以降のものは<strong>' . n($recent) . '件</strong>です。'
                . '<strong>消えた理由は公表されていません</strong>（廃止・指定の取消・登録の更新漏れなど、どれかは分かりません）。</p>';
             $cap_gone = 0;
             foreach ($s['gone'] as $g) { if ($g['last_tp'] >= '202403') { $cap_gone += (int)$g['capacity']; } }
-            if ($cap_gone) { echo '<p class="lead">2024年3月末より後に消えた事業所の定員を足すと<strong>' . n($cap_gone) . '人分</strong>です（最後に公表されたときの定員の合計で、そこで働いていた人数ではありません）。</p>'; }
+            if ($cap_gone) { echo '<p class="lead">最後に公表されたのが2024年3月末以降の、消えた事業所の定員を足すと<strong>' . n($cap_gone) . '人分</strong>です（最後に公表されたときの定員の合計で、そこで働いていた人数ではありません）。</p>'; }
             echo '<div class="tscroll"><table class="t"><thead><tr><th>最後に公表された時点</th><th>種別</th><th>事業所名</th><th class="n">定員</th><th>所在</th></tr></thead><tbody>';
             foreach ($s['gone'] as $g) {
                 echo '<tr><td>' . h(tp_label($g['last_tp'])) . '</td><td>' . h($g['kind']) . '</td><td>' . h($g['name']) . '</td>'
@@ -770,9 +770,9 @@ if ($path === 'gone') {
         echo '</tr>';
     }
     echo '</tbody></table></div>';
-    echo '<p class="src">「2024年3月末」の行は、2024年3月末時点を最後に公表データから消えた事業所の数です（2024年度に消えたもの）。</p>';
+    echo '<p class="src">「2024年3月末」の行は、2024年3月末時点の公表を最後に、次の時点（2024年9月末）から公表データに載っていない事業所の数です。</p>';
 
-    echo '<h2>都道府県別（2024年3月末時点より後に消えたもの）</h2>';
+    echo '<h2>都道府県別（最後に公表されたのが2024年3月末以降のもの）</h2>';
     echo '<p class="lead">障害福祉サービスの報酬改定は2024年4月に行われました。その前後で分けて数えています。</p>';
     $before = array(); $after = array(); $cap_after = array();
     $st = $db->query("SELECT pref, kind, last_tp, count(*) n, sum(capacity) cap FROM gone GROUP BY pref, kind, last_tp");
@@ -793,7 +793,7 @@ if ($path === 'gone') {
                         'cap' => isset($cap_after[$p]) ? $cap_after[$p] : 0, 'all' => array_sum($kk));
     }
     usort($rows, function ($x, $y) { return $y['a_after'] - $x['a_after']; });
-    echo '<div class="tscroll"><table class="t"><thead><tr><th>都道府県</th><th class="n">A型（2024年度以降）</th><th class="n">その定員の合計</th><th class="n">A型（それ以前）</th><th class="n">4種別の合計</th></tr></thead><tbody>';
+    echo '<div class="tscroll"><table class="t"><thead><tr><th>都道府県</th><th class="n">A型（最後の公表が2024年3月末以降）</th><th class="n">その定員の合計</th><th class="n">A型（それより前）</th><th class="n">4種別の合計</th></tr></thead><tbody>';
     foreach ($rows as $r) {
         echo '<tr><td><a href="' . h($SELF . '/pref/' . rawurlencode($r['pref'])) . '">' . h($r['pref']) . '</a></td><td class="n">' . n($r['a_after'])
            . '</td><td class="n">' . ($r['cap'] ? n($r['cap']) : '—') . '</td><td class="n">' . n($r['a_before']) . '</td><td class="n">' . n($r['all']) . '</td></tr>';
@@ -925,7 +925,7 @@ if ($q !== '') {
         if (count($cs['gone'])) {
             $recent = 0;
             foreach ($cs['gone'] as $gg) { if ($gg['last_tp'] >= '202403') { $recent++; } }
-            echo '<p style="margin:14px 0 0">' . h($pref . $ck) . 'では、2024年3月末より後に<strong>' . n($recent) . '件</strong>が公表データから消えています'
+            echo '<p style="margin:14px 0 0">' . h($pref . $ck) . 'では、最後に公表されたのが2024年3月末以降の<strong>' . n($recent) . '件</strong>が公表データから消えています'
                . '（全期間で' . n(count($cs['gone'])) . '件）。理由は公表されていません。</p>';
         }
         echo '<p style="margin:10px 0 0">';
@@ -958,7 +958,7 @@ if ($q !== '') {
     echo '<h2>公表データから消えたA型事業所</h2>';
     echo '<div class="panel">';
     echo '<p>就労継続支援A型は、2024年4月の報酬改定のあと、公表データから消える事業所が増えました。'
-       . '2024年3月末時点より後に消えたのは<strong>' . n($sum_after) . '件</strong>、それ以前は' . n($sum_before) . '件です。'
+       . '最後に公表されたのが2024年3月末以降のものは<strong>' . n($sum_after) . '件</strong>、それより前は' . n($sum_before) . '件です。'
        . '消えた' . n($sum_after) . '件の定員を足すと<strong>' . n($cap_after) . '人分</strong>になります'
        . '（最後に公表されたときの定員の合計で、そこで働いていた人数ではありません）。</p>';
     echo '<p class="src">消えた理由は公表されていないため、このサイトでは「廃止した」とは書きません。消えたという事実だけを数えています。</p>';
