@@ -457,9 +457,12 @@ if (preg_match('#^office/(\d+)$#', $path, $m)) {
     $st->execute(array((int)$m[1]));
     $o = $st->fetch();
     if (!$o) { http_response_code(404); head_html('見つかりません｜' . $SITE, '指定された事業所は見つかりませんでした。', '/'); echo '<h1>見つかりません</h1><p class="lead">この番号の事業所は公表データにありません。</p>'; search_form(); foot_html(); exit; }
-    $title = $o['name'] . '（' . $o['kind'] . '・' . $o['pref'] . $o['city'] . '）の定員・住所・連絡先';
-    $desc = $o['pref'] . $o['city'] . $o['addr'] . 'の' . $o['kind'] . '「' . $o['name'] . '」。'
-          . ($o['capacity'] !== null ? '定員' . n($o['capacity']) . '人。' : '定員は公表されていません。')
+    // kghome と同じ形にする（2026-12-18）。検索は事業所名で来て、知りたいのは電話と住所。
+    // kghome は「電話番号・住所・運営法人」の題名で28日 5,544クリック、kshuro は「定員・住所・連絡先」で164クリックだった。
+    $title = $o['name'] . '（' . $o['kind'] . '・' . $o['pref'] . $o['city'] . '）の電話番号・住所・運営法人';
+    $desc = '「' . $o['name'] . '」（' . $o['kind'] . '）の電話は' . ($o['tel'] ? $o['tel'] : '掲載なし') . '。住所は'
+          . $o['pref'] . $o['city'] . $o['addr'] . '。'
+          . ($o['capacity'] !== null ? '定員' . n($o['capacity']) . '人。' : '')
           . '運営は' . $o['corp'] . '。近くの就労支援事業所も距離順で探せます（' . tp_label($LATEST) . '時点の公表データ）。';
     $ld = array('@type' => 'GovernmentService', 'name' => $o['name'],
                 'serviceType' => $o['kind'], 'areaServed' => $o['pref'] . $o['city'],
