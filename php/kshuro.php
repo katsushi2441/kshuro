@@ -260,8 +260,25 @@ function head_html($title, $desc, $canon, $ld_extra = null) {
     echo '</nav></div></header><main><div class="wrap">';
 }
 
+// ご家族向けの本の案内（2026-12-21）。就労継続支援を探す人には、住まい（グループホーム）も探している家族がいる。
+// 電子書籍『障害者グループホームの選び方』を本文の最後に1枠。当社の公開先でだけ出す（配布版には出さない）。
+function book_box() {
+    global $SELF;
+    if (($_SERVER['HTTP_HOST'] ?? '') !== 'kurage.exbridge.jp' || http_response_code() === 404) return;
+    $p = trim((string)($_SERVER['PATH_INFO'] ?? ''), '/');
+    $where = preg_replace('/[^a-z]/', '', strtolower((string)strtok($p === '' ? 'top' : $p, '/')));
+    if ($where === '' || ctype_digit($p)) $where = 'office';
+    echo '<a href="https://www.exdirect.net/mind/grouphome#ref=kurage-kshuro-' . $where . '-exdirect-book" class="panel" style="display:flex;gap:14px;align-items:center;text-decoration:none;color:inherit;border:2px solid #ecd9a6;background:#fffaf0">'
+       . '<img src="https://www.exdirect.net/mind/pub/grouphome/cover.jpg" alt="電子書籍『障害者グループホームの選び方』の表紙" width="72" height="115" loading="lazy" style="width:72px;height:auto;flex:none;border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,.15)">'
+       . '<span style="display:block;min-width:0"><span style="display:block;font-size:12px;font-weight:700;color:#7a5a00">ご家族向けの電子書籍</span>'
+       . '<span style="display:block;font-size:17px;font-weight:800;color:var(--ink);margin:2px 0 4px">障害者グループホームの選び方</span>'
+       . '<span style="display:block;font-size:13.5px;line-height:1.7">働く場所と合わせて、暮らす場所を探している方へ。障害者グループホームの3つの型と入所施設との違い、費用の見方、見学と体験で聞くこと、契約と暮らし始めてからのことを、厚生労働省のガイドラインと全国の公表データをもとにまとめました。</span>'
+       . '<span style="display:inline-block;margin-top:6px;font-size:13.5px;font-weight:700;color:var(--teal)">本の中身を見る ▸</span></span></a>';
+}
+
 function foot_html() {
     global $SELF, $META, $LATEST;
+    book_box();
     echo '</div></main><footer><div class="wrap">';
     echo '<p class="src">' . h($META['attribution']) . '（' . h(tp_label($LATEST)) . '時点）<br>'
        . '出典: <a href="' . h($META['source_url']) . '" rel="nofollow">障害福祉サービス等情報公表システム オープンデータ</a>。'
