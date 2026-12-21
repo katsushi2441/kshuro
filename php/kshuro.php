@@ -187,7 +187,7 @@ function head_html($title, $desc, $canon, $ld_extra = null) {
        . ':root{--ink:#12202f;--mut:#5d6b7a;--teal:#0a9a8f;--teal-d:#087f76;--line:#dfe7ec;--bg:#f5f8fa;--red-l:#fdecea;--amber-l:#fdf6e3;--blue:#2c6fbb;--blue-l:#eaf2fb}'
        . '*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 "Noto Sans JP",system-ui,sans-serif}'
        . 'a{color:var(--teal-d)}.wrap{width:min(960px,100% - 32px);margin:0 auto}'
-       . 'header{background:#fff;border-bottom:1px solid var(--line)}.brand{display:block;padding:14px 0 6px;font-weight:800;font-size:18px;text-decoration:none;color:var(--ink)}'
+       . 'header{background:#fff;border-bottom:1px solid var(--line)}.hrow{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap}.hrow .brand{padding-bottom:6px}.hcta{display:flex;gap:6px;flex-wrap:wrap;padding-top:8px;padding-bottom:4px}.hcta a{display:inline-block;font-size:12.5px;font-weight:700;text-decoration:none;border-radius:999px;padding:5px 11px;border:1px solid var(--line);color:var(--teal-d);background:#fff;white-space:nowrap}.hcta a.hot{background:var(--teal);border-color:var(--teal);color:#fff}@media(max-width:400px){.hcta{gap:4px}.hcta a{font-size:11.5px;padding:4px 8px}}.brand{display:block;padding:14px 0 6px;font-weight:800;font-size:18px;text-decoration:none;color:var(--ink)}'
        . '.menu{display:flex;gap:14px;flex-wrap:wrap;padding-bottom:12px;font-size:14px}.menu a{text-decoration:none;color:var(--mut)}.menu a.on{color:var(--teal-d);font-weight:700}'
        . 'main{padding:22px 0 40px}h1{font-size:26px;line-height:1.4;margin:0 0 10px}h2{font-size:20px;margin:26px 0 10px}h3{font-size:16px;margin:18px 0 8px}.lead{color:var(--mut)}'
        . '.panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;margin:14px 0}'
@@ -251,8 +251,19 @@ function head_html($title, $desc, $canon, $ld_extra = null) {
     echo '<script type="application/ld+json">' . json_encode(array('@context' => 'https://schema.org', '@graph' => $graph), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . '</script>';
     // 再販パートナー募集の枠（中身は kurage_web/partner-bar.js）。当社の公開先でだけ読む（配布版を置いたサイトからは当社へ通信しない）
     if (($_SERVER['HTTP_HOST'] ?? '') === 'kurage.exbridge.jp') echo '<script src="https://kurage.exbridge.jp/partner-bar.js" defer></script>';
-    echo '</head><body><header><div class="wrap">';
+    echo '</head><body><header><div class="wrap"><div class="hrow">';
     echo '<a class="brand" href="' . h($SELF) . '/">' . h($SITE) . '</a>';
+    // 右上の誘導（2026-12-22・kghome と同じ）。当社の公開先でだけ出す
+    if (($_SERVER['HTTP_HOST'] ?? '') === 'kurage.exbridge.jp') {
+        global $path;
+        $hr = 'kshuro-head';
+        $op = preg_match('#^office/#', (string)$path) ? '#for-operators'
+            : 'https://exbridge.jp/contact.php?subject=' . rawurlencode('事業所の掲載・ITの相談') . '&amp;ref=' . $hr . '-contact#form';
+        echo '<span class="hcta"><a class="hot"' . (strpos($op, 'contact.php') !== false ? ' rel="nofollow"' : '') . ' href="' . $op . '">事業所の方へ</a>'
+           . '<a href="https://exbridge.jp/ai-it-komon.html?ref=' . $hr . '-komon">AI-IT顧問</a>'
+           . '<a href="https://kurage.exbridge.jp/reseller.html?ref=' . $hr . '-reseller">販売代理店募集</a></span>';
+    }
+    echo '</div>';
     echo '<nav class="menu">';
     foreach (array('/' => '住所から探す', '/gone' => '公表データから消えた事業所', '/data' => 'データ', '/about' => 'このサイトについて') as $u => $t) {
         echo '<a href="' . h($SELF . $u) . '">' . h($t) . '</a>';
@@ -275,6 +286,37 @@ function book_box() {
        . '<span style="display:block;font-size:13.5px;line-height:1.7">働く場所と合わせて、暮らす場所を探している方へ。障害者グループホームの3つの型と入所施設との違い、費用の見方、見学と体験で聞くこと、契約と暮らし始めてからのことを、厚生労働省のガイドラインと全国の公表データをもとにまとめました。</span>'
        . '<span style="display:inline-block;margin-top:6px;font-size:13.5px;font-weight:700;color:var(--teal)">本の中身を見る ▸</span></span></a>';
 }
+
+// ── 事業所・法人の方への窓口（2026-10-03 kghome・2026-12-22 kshuro に同じものを入れた） ─────────────────────────
+// 検索から来る人の大半は事業所名で来る（家族・ケアマネ）。その中にいる「事業所・法人の人」に向けて、
+// 掲載の相談・AI-IT顧問契約・販売代理店の3つを目立つ形で出す。出典と直し方の説明は配布版でも出し、
+// 当社への誘導は当社の公開先（kurage.exbridge.jp）でだけ出す（配布版を置いたサイトから当社へ誘導しない）。
+$OP_REF = 'kshuro';
+function op_jump() {
+    echo '<p style="margin:6px 0 14px"><a href="#for-operators" style="display:inline-block;background:var(--amber-l);border:1px solid #ecd9a6;color:#7a5a00;border-radius:999px;padding:5px 14px;font-size:13px;font-weight:700;text-decoration:none">この事業所・法人の方へ ▸</a></p>';
+}
+function op_box($name, $where, $src_html) {
+    global $OP_REF;
+    $ours = ($_SERVER['HTTP_HOST'] ?? '') === 'kurage.exbridge.jp';
+    $r = $OP_REF . '-' . $where;
+    echo '<section id="for-operators" class="panel" style="border:2px solid var(--teal);background:#f3fbfa">';
+    echo '<h2 style="margin:0 0 6px">この' . ($where === 'corp' ? '法人' : '事業所') . 'の方へ</h2>';
+    echo '<p style="margin:0 0 10px">' . $src_html . '</p>';
+    if ($ours) {
+        $subj = rawurlencode($name . 'の掲載・ITの相談');
+        echo '<div class="grid" style="margin-top:6px">';
+        echo '<div class="card"><div style="font-size:16px;font-weight:800;color:var(--ink)">掲載・ITのご相談</div><div class="s" style="margin:4px 0 10px">このページの内容についてのご質問や、事業所の記録・請求・連絡の手間をシステムで減らしたいご相談を受け付けます（株式会社エクスブリッジ）。</div>'
+           . '<a class="btn" rel="nofollow" href="https://exbridge.jp/contact.php?subject=' . $subj . '&amp;ref=' . h($r) . '-contact#form">相談する</a></div>';
+        echo '<div class="card"><div style="font-size:16px;font-weight:800;color:var(--ink)">AI-IT顧問契約</div><div class="s" style="margin:4px 0 10px">月16時間・税別16万円で、事業所の情報システム担当を引き受けます。Copilot などのAIを入れただけでは、記録・請求・連絡の業務は自動化されません。AIがそれらの業務システムを直接操作できる土台（AIシステム基盤）を、この時間の中で作ります。愛知県内の法人が対象です。</div>'
+           . '<a class="btn" href="https://exbridge.jp/ai-it-komon.html?ref=' . h($r) . '-komon">AI-IT顧問契約を見る</a>'
+           . '<a href="https://exbridge.jp/pdf/ai-system-kiban.pdf#ref=' . h($r) . '-kiban" target="_blank" rel="noopener" style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px;font-weight:700;text-decoration:none"><img src="https://exbridge.jp/pdf/ai-system-kiban.png" alt="AIシステム基盤の資料" width="40" height="57" style="width:40px;height:auto;border:1px solid #d5dee8;border-radius:4px;background:#fff">AIシステム基盤の資料（A4・1枚・PDF）</a></div>';
+        echo '<div class="card"><div style="font-size:16px;font-weight:800;color:var(--ink)">販売代理店募集</div><div class="s" style="margin:4px 0 10px">取引先や同業の事業所に、当社のAI・業務システムを紹介するだけで報酬が出ます（最大30%）。営業や導入の作業は当社が行います。</div>'
+           . '<a class="btn ghost" href="https://kurage.exbridge.jp/reseller.html?ref=' . h($r) . '-reseller">販売代理店の条件を見る</a></div>';
+        echo '</div>';
+    }
+    echo '</section>';
+}
+
 
 function foot_html() {
     global $SELF, $META, $LATEST;
@@ -498,6 +540,7 @@ if (preg_match('#^office/(\d+)$#', $path, $m)) {
     echo '<h1>' . h($o['name']) . '</h1>';
     echo '<p class="lead"><span class="tag ' . (strpos($o['kind'], 'A型') !== false ? 'a' : 'b') . '">' . h($o['kind']) . '</span>'
        . h($o['pref'] . $o['city'] . $o['addr']) . '</p>';
+    op_jump();
     echo '<div class="panel"><div class="grid">';
     echo '<div class="card"><div class="k">定員</div><div class="v">' . ($o['capacity'] !== null ? n($o['capacity']) . '<span style="font-size:14px">人</span>' : '—') . '</div>'
        . '<div class="s">' . ($o['capacity'] !== null ? 'いま空いている人数ではありません' : '公表されていません') . '</div></div>';
@@ -517,6 +560,7 @@ if (preg_match('#^office/(\d+)$#', $path, $m)) {
     if ($o['note']) { echo '<h3>事業所からの特記事項</h3><p>' . h($o['note']) . '</p>'; }
     if ($o['url']) { echo '<p><a class="btn ghost" href="' . h($o['url']) . '" rel="nofollow noopener" target="_blank">事業所のサイトを開く</a></p>'; }
     echo '</div>';
+    op_box($o['name'], 'office', 'このページの内容は、事業所が都道府県等に報告し、国の「障害福祉サービス等情報公表システム」で公表されているデータです。' . '内容を直すときは、公表システムでの報告内容を更新してください。当サイトは年2回（3月末・9月末時点）のオープンデータで更新します。' . '法人の事業所一覧や地域の就労支援事業所の一覧を自社のサイトで出したい場合は、<a href="https://kappstore.exbridge.jp/app.php?id=790cee5b922df2e4&amp;ref=kshuro-office" target="_blank" rel="noopener">このシステムのオンプレミス版</a>があります。');
     $near = nearby($db, (float)$o['lat'], (float)$o['lon'], 5, '', 12);
     echo '<h2>この事業所の近くにある就労支援事業所</h2>';
     $shown = 0;
