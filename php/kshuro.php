@@ -214,7 +214,8 @@ function head_html($title, $desc, $canon, $ld_extra = null) {
        . '.bars i.last{opacity:1}'
        . 'footer{border-top:1px solid var(--line);padding:22px 0 40px;color:var(--mut);font-size:13px;background:#fff}ul.plain{margin:0;padding-left:20px}'
        . '</style>';
-    echo '<script>(function(){var s=document.createElement("script");s.src="https://kurage.exbridge.jp/simpletrack.php?url="+encodeURIComponent(location.href)+"&ref="+encodeURIComponent(document.referrer);s.async=true;document.head.appendChild(s)})();</script>';
+    // 当社のアクセス計測は当社の公開先でだけ読む（配布版を置いたサイトからは当社へ通信しない）
+    if (($_SERVER['HTTP_HOST'] ?? '') === 'kurage.exbridge.jp') echo '<script>(function(){var s=document.createElement("script");s.src="https://kurage.exbridge.jp/simpletrack.php?url="+encodeURIComponent(location.href)+"&ref="+encodeURIComponent(document.referrer);s.async=true;document.head.appendChild(s)})();</script>';
     $graph = array(
         array('@type' => 'WebApplication', 'name' => $SITE,
               'url' => $base . '/', 'applicationCategory' => 'GovernmentApplication',
