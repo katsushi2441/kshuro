@@ -530,7 +530,7 @@ if (preg_match('#^office/(\d+)$#', $path, $m)) {
                 '「' . $c['name'] . '」（' . $c['kind'] . '・' . $c['pref'] . $c['city'] . '）は' . $on . 'に廃止されました。' . $c['source'] . '。近くの就労支援事業所を距離順で探せます。',
                 '/office/' . $c['id']);
             echo '<h1>' . h($c['name']) . '</h1><p class="lead"><span class="tag">廃止</span>' . h($c['kind'] . '・' . $c['pref'] . $c['city']) . '</p>';
-            echo '<div class="panel"><p style="margin:0;font-size:18px;font-weight:800">この事業所は、' . h($on) . 'に廃止されました。</p>'
+            echo '<div class="panel"><p style="margin:0;font-size:18px;font-weight:800">この事業所（' . h($c['kind']) . '）は、' . h($on) . 'に廃止されました。</p>'
                . '<p style="margin:8px 0 0">運営していた法人: ' . h($c['corp']) . '</p>'
                . '<p class="src" style="margin:8px 0 0">出典: ' . ($c['source_url'] ? '<a href="' . h($c['source_url']) . '" rel="noopener" target="_blank">' . h($c['source']) . '</a>' : h($c['source'])) . '</p></div>';
             echo '<h2>近くにある就労支援事業所</h2>';
