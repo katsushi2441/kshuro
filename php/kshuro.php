@@ -520,7 +520,28 @@ if (preg_match('#^office/(\d+)$#', $path, $m)) {
     $st = $db->prepare('SELECT * FROM offices WHERE id = ?');
     $st->execute(array((int)$m[1]));
     $o = $st->fetch();
-    if (!$o) { http_response_code(404); head_html('見つかりません｜' . $SITE, '指定された事業所は見つかりませんでした。', '/'); echo '<h1>見つかりません</h1><p class="lead">この番号の事業所は公表データにありません。</p>'; search_form(); foot_html(); exit; }
+    if (!$o) {
+        // 廃止が告示で確かめられた事業所（data/closed.json → closed 表）。古い SQLite には表が無いので、無ければ素通り
+        $c = false;
+        try { $q = $db->prepare('SELECT * FROM closed WHERE id = ?'); if ($q) { $q->execute(array((int)$m[1])); $c = $q->fetch(); } } catch (Exception $e) { $c = false; }
+        if ($c) {
+            $ct = strtotime($c['closed_on']); $on = date('Y年n月j日', $ct);
+            head_html($c['name'] . '（' . $c['kind'] . '・' . $c['pref'] . $c['city'] . '）は' . $on . 'に廃止されました｜' . $SITE,
+                '「' . $c['name'] . '」（' . $c['kind'] . '・' . $c['pref'] . $c['city'] . '）は' . $on . 'に廃止されました。' . $c['source'] . '。近くの就労支援事業所を距離順で探せます。',
+                '/office/' . $c['id']);
+            echo '<h1>' . h($c['name']) . '</h1><p class="lead"><span class="tag">廃止</span>' . h($c['kind'] . '・' . $c['pref'] . $c['city']) . '</p>';
+            echo '<div class="panel"><p style="margin:0;font-size:18px;font-weight:800">この事業所は、' . h($on) . 'に廃止されました。</p>'
+               . '<p style="margin:8px 0 0">運営していた法人: ' . h($c['corp']) . '</p>'
+               . '<p class="src" style="margin:8px 0 0">出典: ' . ($c['source_url'] ? '<a href="' . h($c['source_url']) . '" rel="noopener" target="_blank">' . h($c['source']) . '</a>' : h($c['source'])) . '</p></div>';
+            echo '<h2>近くにある就労支援事業所</h2>';
+            $near = array_slice(nearby($db, (float)$c['lat'], (float)$c['lon'], 5, '', 12), 0, 8);
+            foreach ($near as $r) { office_card($r); }
+            if (!$near) { echo '<p class="lead">半径5km以内に、ほかの事業所は公表データにありません。</p>'; }
+            echo '<p><a class="btn ghost" href="' . h($SELF . '/city/' . rawurlencode($c['pref']) . '/' . rawurlencode($c['city_key'])) . '">' . h($c['pref'] . $c['city_key']) . 'の就労支援事業所をまとめて見る</a></p>';
+            foot_html();
+            exit;
+        }
+        http_response_code(404); head_html('見つかりません｜' . $SITE, '指定された事業所は見つかりませんでした。', '/'); echo '<h1>見つかりません</h1><p class="lead">この番号の事業所は公表データにありません。</p>'; search_form(); foot_html(); exit; }
     // kghome と同じ形にする（2026-12-18）。検索は事業所名で来て、知りたいのは電話と住所。
     // kghome は「電話番号・住所・運営法人」の題名で28日 5,544クリック、kshuro は「定員・住所・連絡先」で164クリックだった。
     $title = $o['name'] . '（' . $o['kind'] . '・' . $o['pref'] . $o['city'] . '）の電話番号・住所・運営法人';

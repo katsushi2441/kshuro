@@ -180,6 +180,29 @@ def scrub_mobile(db) -> int:
     return n
 
 
+# 廃止が自治体の公報・告示で確かめられた事業所（data/closed.json）。公表データは年2回なので、廃止が載るまで最長で半年遅れる。
+# 告示など公の資料で確かめたものだけを足す（申し出だけでは足さない）。offices から closed へ移すので、
+# 一覧・検索・API・CSV・サイトマップから外れ、/office/<id> は「廃止されました」の画面になる（2026-12-28）。
+CLOSED = ROOT / "data" / "closed.json"
+
+
+def apply_closed(db) -> int:
+    db.execute("""CREATE TABLE IF NOT EXISTS closed (
+      id INTEGER PRIMARY KEY, kind TEXT NOT NULL, office_no TEXT, name TEXT NOT NULL, corp TEXT,
+      pref TEXT, city TEXT, city_key TEXT, lat REAL, lon REAL,
+      closed_on TEXT NOT NULL, source TEXT NOT NULL, source_url TEXT)""")
+    n = 0
+    for c in json.loads(CLOSED.read_text(encoding="utf-8")) if CLOSED.exists() else []:
+        key = (c["kind"], c["office_no"])
+        n += db.execute("""INSERT OR REPLACE INTO closed
+            SELECT id,kind,office_no,name,corp,pref,city,city_key,lat,lon,?,?,? FROM offices WHERE kind=? AND office_no=?""",
+                        (c["closed_on"], c["source"], c.get("source_url", ""), *key)).rowcount
+        db.execute("DELETE FROM offices WHERE kind=? AND office_no=?", key)
+        db.execute("DELETE FROM gone WHERE kind=? AND office_no=?", key)   # 「理由は分からない」の一覧には入れない
+    db.execute("UPDATE meta SET v=(SELECT count(*) FROM offices) WHERE k='offices'")
+    return n
+
+
 def main() -> int:
     tps = timepoints()
     if not tps:
@@ -262,6 +285,7 @@ def main() -> int:
     }
     conn.executemany("INSERT INTO meta (k,v) VALUES (?,?)", list(meta.items()))
     print(f"携帯番号を消した行 {scrub_mobile(conn)}")
+    print(f"廃止を確かめて外した事業所 {apply_closed(conn)}")
     conn.commit()
 
     # 検算: 種別ごとの件数が CSV の行数と一致するか
@@ -282,4 +306,7 @@ if __name__ == "__main__":
         import sqlite3 as _s
         _c = _s.connect(str(OUT))
         print(f"携帯番号を消した行 {scrub_mobile(_c)}"); _c.commit(); _c.execute("VACUUM"); _c.close(); sys.exit(0)
+    if "--closed-only" in sys.argv:  # 作り直さず、いまの SQLite に data/closed.json だけ当てる
+        _c = sqlite3.connect(str(OUT))
+        print(f"廃止を確かめて外した事業所 {apply_closed(_c)}"); _c.commit(); _c.execute("VACUUM"); _c.close(); sys.exit(0)
     raise SystemExit(main())

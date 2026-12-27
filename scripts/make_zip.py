@@ -33,6 +33,7 @@ def main() -> int:
         (ROOT / "outputs" / "kshuro_ogp.png", "images/ogp/kshuro.png"),
         (ROOT / "scripts" / "fetch_sfk.py", "scripts/fetch_sfk.py"),
         (ROOT / "scripts" / "build_db.py", "scripts/build_db.py"),
+        (ROOT / "data" / "closed.json", "data/closed.json"),
     ]
     missing = [str(s) for s, _ in files if not s.exists()]
     if missing:
