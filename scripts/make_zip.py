@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import shutil
 import sqlite3
 import sys
 import zipfile
@@ -21,6 +22,21 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from build_db import MOBILE_RE  # noqa: E402  消すときと同じ決まりで確かめる
 
 
+def bundle_db(src: Path) -> Path:
+    """配布用の SQLite。others 表（当社のサイトの kghome・khoudei の番号へのリンク）を外す。
+    お客様のサーバーには kghome.php・khoudei.php が無く、リンクが切れるため。表が無いと、事業所ページの
+    「同じ法人の住まいと、近くのグループホーム」の段は出ない（kshuro.php は表が無くても動く）。"""
+    if not src.exists():
+        return src
+    dst = ROOT / "outputs" / "kshuro_bundle.sqlite"
+    dst.parent.mkdir(exist_ok=True)
+    shutil.copyfile(src, dst)
+    c = sqlite3.connect(str(dst))
+    c.execute("DROP TABLE IF EXISTS others")
+    c.commit(); c.execute("VACUUM"); c.close()
+    return dst
+
+
 def main() -> int:
     data = ROOT / "php" / "kshuro_data"
     files = [
@@ -29,7 +45,7 @@ def main() -> int:
         (ROOT / "php" / "kshuro.php", "kshuro.php"),
         (ROOT / "php" / "kshuro_mcp.php", "kshuro_mcp.php"),
         (data / ".htaccess", "kshuro_data/.htaccess"),
-        (data / "kshuro.sqlite", "kshuro_data/kshuro.sqlite"),
+        (bundle_db(data / "kshuro.sqlite"), "kshuro_data/kshuro.sqlite"),
         (ROOT / "outputs" / "kshuro_ogp.png", "images/ogp/kshuro.png"),
         (ROOT / "scripts" / "fetch_sfk.py", "scripts/fetch_sfk.py"),
         (ROOT / "scripts" / "build_db.py", "scripts/build_db.py"),

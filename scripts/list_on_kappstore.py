@@ -22,7 +22,7 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NAME = "Kurage 就労継続支援ナビ（住所→近くの就労継続支援A型・B型事業所・定員つき・PHP1ファイル）"
 DEMO = "https://kurage.exbridge.jp/kshuro.php/"
-PRICE = 50000  # 税抜。税込55,000円
+PRICE = 100000  # 税抜。税込110,000円（kappstore の台帳の価格に合わせた・2026-12-29）
 ZIP = f"{ROOT}/outputs/kurage-shuro-navi.zip"
 IMG = f"{ROOT}/outputs/kshuro_ogp.png"
 SUM = f"{ROOT}/store/summary.txt"
