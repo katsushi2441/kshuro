@@ -319,6 +319,126 @@ function op_box($name, $where, $src_html) {
 }
 
 
+/** 事業所ページの、当社にしか無い情報（同じ場所のほかの指定・市区町村の中での位置・公表データでの履歴・同じ法人と近くの住まい）。khoudei と同じ作り。 */
+function office_extra($db, $o) {
+    global $SELF, $TPS;
+    // 1. 同じ場所のほかの指定
+    try {
+        $st = $db->prepare('SELECT id, kind, name FROM offices WHERE pref=? AND city=? AND addr=? AND corp=? AND id<>? ORDER BY kind, name');
+        $st->execute(array($o['pref'], $o['city'], $o['addr'], $o['corp'], (int)$o['id']));
+        $same = $st->fetchAll();
+    } catch (Exception $e) { $same = array(); }
+    if ($same) {
+        $kinds = array($o['kind'] => 1);
+        foreach ($same as $r) { $kinds[$r['kind']] = 1; }
+        echo '<h2>同じ場所で受けているほかの指定</h2>';
+        echo '<p class="lead">同じ住所・同じ運営法人で、次のサービスの指定も受けています。</p><div class="panel"><ul style="margin:0;padding-left:20px">';
+        foreach ($same as $r) {
+            echo '<li><span class="tag ' . (strpos($r['kind'], 'A型') !== false ? 'a' : 'b') . '">' . h($r['kind']) . '</span><a href="' . h($SELF . '/office/' . $r['id']) . '">' . h($r['name']) . '</a></li>';
+        }
+        echo '</ul>';
+        $notes = array();
+        if (isset($kinds['就労移行支援']) && isset($kinds['就労定着支援'])) { $notes[] = '一般の会社で働くための就労移行支援と、働き始めたあとの就労定着支援を、同じ場所で受けています。'; }
+        if (isset($kinds['就労継続支援A型']) && isset($kinds['就労継続支援B型'])) { $notes[] = '雇用契約を結んで働くA型と、雇用契約を結ばずに自分のペースで働くB型を、同じ場所で受けています。'; }
+        if (isset($kinds['就労継続支援B型']) && isset($kinds['就労移行支援'])) { $notes[] = '自分のペースで働くB型と、一般の会社で働くための就労移行支援を、同じ場所で受けています。'; }
+        foreach ($notes as $t) { echo '<p style="margin:10px 0 0">' . h($t) . '</p>'; }
+        echo '</div>';
+    }
+
+    // 2. 市区町村の同じ種別の中での位置
+    try {
+        $st = $db->prepare('SELECT count(*) n, sum(sat_open) s, sum(hol_open) hh, sum(wd_end >= 1080) late, sum(wd_end IS NOT NULL) known FROM offices WHERE pref=? AND city_key=? AND kind=?');
+        $st->execute(array($o['pref'], $o['city_key'], $o['kind']));
+        $c = $st->fetch();
+    } catch (Exception $e) { $c = false; }
+    if ($c && (int)$c['n'] >= 2 && (int)$c['known'] > 0) {
+        $place = $o['pref'] . $o['city_key'];
+        $end = ($o['wd_end'] !== null && $o['wd_end'] !== '') ? sprintf('%d:%02dまで', intdiv((int)$o['wd_end'], 60), (int)$o['wd_end'] % 60) : '公表なし';
+        echo '<h2>' . h($place) . 'の' . h($o['kind']) . 'の中で</h2>';
+        echo '<p class="lead">公表データにある利用できる時間帯で、' . h($place) . 'の' . h($o['kind']) . '（' . n($c['n']) . 'か所）と比べました。</p>';
+        echo '<div class="tscroll"><table class="t"><thead><tr><th></th><th>この事業所</th><th>' . h($place) . 'の' . h($o['kind']) . '</th></tr></thead><tbody>';
+        echo '<tr><th>平日の終わり</th><td>' . h($end) . '</td><td>18時以降も開いている ' . n($c['late']) . 'か所</td></tr>';
+        echo '<tr><th>土曜</th><td>' . ($o['hours_sat'] ? h($o['hours_sat']) : '公表なし') . '</td><td>土曜も開いている ' . n($c['s']) . 'か所</td></tr>';
+        echo '<tr><th>祝日</th><td>' . ($o['hours_holiday'] ? h($o['hours_holiday']) : '公表なし') . '</td><td>祝日も開いている ' . n($c['hh']) . 'か所</td></tr>';
+        echo '</tbody></table></div><p class="src">時間帯は事業所が公表システムに報告したものです。作業の内容や工賃、送迎の有無は公表されていないので、事業所に確かめてください。</p>';
+    }
+
+    // 3. 公表データでの履歴
+    try {
+        $st = $db->prepare('SELECT * FROM history WHERE kind=? AND office_no=?');
+        $st->execute(array($o['kind'], $o['office_no']));
+        $hi = $st->fetch();
+    } catch (Exception $e) { $hi = false; }
+    if ($hi) {
+        $labels = array('name' => '事業所の名前', 'corp' => '運営法人', 'capacity' => '定員', 'hours' => '平日の時間');
+        $ch = json_decode($hi['changes'], true);
+        echo '<h2>公表データでの履歴</h2><div class="panel">';
+        if ($hi['first_tp'] === $TPS[0]) {
+            echo '<p style="margin:0">当サイトが持ついちばん古い公表データ（' . h(tp_label($TPS[0])) . '）から載っています。';
+        } else {
+            echo '<p style="margin:0">公表データに初めて載ったのは<strong>' . h(tp_label($hi['first_tp'])) . '</strong>です（開設した日ではありません。自治体の登録が遅れた分も混ざります）。';
+        }
+        echo '半年ごとの公表のうち ' . n($hi['n_tp']) . '回に載っています。</p>';
+        if ($ch) {
+            echo '<div class="tscroll" style="margin-top:10px"><table class="t"><thead><tr><th>公表の時点</th><th>変わったこと</th><th>前</th><th>後</th></tr></thead><tbody>';
+            foreach ($ch as $x) {
+                echo '<tr><td>' . h(tp_label($x[0])) . '</td><td>' . h(isset($labels[$x[1]]) ? $labels[$x[1]] : $x[1]) . '</td><td>' . h($x[2]) . ($x[1] === 'capacity' ? '人' : '') . '</td><td>' . h($x[3]) . ($x[1] === 'capacity' ? '人' : '') . '</td></tr>';
+            }
+            echo '</tbody></table></div>';
+        } else {
+            echo '<p style="margin:8px 0 0">この間、事業所の名前・運営法人・定員・平日の時間は変わっていません。</p>';
+        }
+        echo '<p class="src" style="margin:8px 0 0">名前の全角・半角・空白・大文字小文字だけの違いは、変化に数えていません。</p></div>';
+    }
+
+    // 4. 同じ法人の住まいと子ども向けの支援・近くの住まい
+    $navis = array('kghome' => array('label' => 'グループホームなどの住まい', 'path' => '/kghome.php'),
+                   'khoudei' => array('label' => '子ども向けの支援（放課後等デイなど）', 'path' => '/khoudei.php'));
+    $corp = array(); $near = array();
+    try {
+        if ($o['corp_no']) {
+            $st = $db->prepare('SELECT * FROM others WHERE corp_no=? ORDER BY (pref=? AND city=?) DESC, (pref=?) DESC, name');
+            $st->execute(array($o['corp_no'], $o['pref'], $o['city'], $o['pref']));
+            foreach ($st as $r) { $corp[$r['navi']][] = $r; }
+        }
+        $lat = (float)$o['lat']; $lon = (float)$o['lon']; $km = empty($o['geo_rough']) ? 5 : 0;
+        if ($km) {
+            $dlat = $km / 111.0; $dlon = $km / (111.0 * max(cos($lat * M_PI / 180), 0.01));
+            $st = $db->prepare("SELECT * FROM others WHERE navi='kghome' AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?");
+            $st->execute(array($lat - $dlat, $lat + $dlat, $lon - $dlon, $lon + $dlon));
+            foreach ($st as $r) { if (!empty($r['geo_rough'])) { continue; } $d = hav($lat, $lon, (float)$r['lat'], (float)$r['lon']); if ($d <= $km) { $r['km'] = $d; $near[$r['navi']][] = $r; } }
+            foreach ($near as $k => $v) { usort($v, function ($a, $b) { return $a['km'] < $b['km'] ? -1 : ($a['km'] > $b['km'] ? 1 : 0); }); $near[$k] = array_slice($v, 0, 4); }
+        }
+    } catch (Exception $e) { $corp = array(); $near = array(); }
+    if ($corp || $near) {
+        echo '<h2>同じ法人の住まいと、近くのグループホーム</h2>';
+        echo '<p class="lead">働く場所と一緒に、暮らす場所（グループホームなど）も探せます。同じ法人が運営している住まいや子ども向けの支援と、この事業所の近くのグループホームです。</p>';
+        if ($corp) {
+            $parts = array();
+            foreach ($navis as $k => $v) { if (!empty($corp[$k])) { $parts[] = $v['label'] . 'を' . n(count($corp[$k])) . 'か所'; } }
+            echo '<div class="panel"><p style="margin:0"><strong>この法人（' . h($o['corp']) . '）は、' . h(implode('、', $parts)) . '運営しています。</strong></p>';
+            foreach ($navis as $k => $v) {
+                if (empty($corp[$k])) { continue; }
+                echo '<h3>' . h($v['label']) . '</h3><ul style="margin:0;padding-left:20px">';
+                foreach (array_slice($corp[$k], 0, 6) as $r) {
+                    echo '<li><span class="tag b">' . h($r['kind']) . '</span><a href="' . h($v['path'] . '/office/' . $r['oid']) . '">' . h($r['name']) . '</a>（' . h($r['pref'] . $r['city']) . '）</li>';
+                }
+                echo '</ul>';
+                if (count($corp[$k]) > 6) { echo '<p class="src">ほか ' . n(count($corp[$k]) - 6) . 'か所（同じ市区町村・都道府県のものから順に出しています）</p>'; }
+            }
+            echo '</div>';
+        }
+        if (!empty($near['kghome'])) {
+            echo '<h3>近くのグループホームなどの住まい</h3><ul style="padding-left:20px">';
+            foreach ($near['kghome'] as $r) {
+                echo '<li><span class="tag b">' . h($r['kind']) . '</span><a href="' . h('/kghome.php/office/' . $r['oid']) . '">' . h($r['name']) . '</a>　' . h(number_format($r['km'], 1)) . ' km（' . h($r['city']) . '）</li>';
+            }
+            echo '</ul>';
+        }
+        echo '<p class="src">住まいは Kurage 障害者グループホームナビ、子ども向けの支援は Kurage 放課後等デイサービスナビの、同じ公表データ（WAM NET）からのものです。</p>';
+    }
+}
+
 function foot_html() {
     global $SELF, $META, $LATEST;
     book_box();
@@ -582,12 +702,18 @@ if (preg_match('#^office/(\d+)$#', $path, $m)) {
     if ($o['note']) { echo '<h3>事業所からの特記事項</h3><p>' . h($o['note']) . '</p>'; }
     if ($o['url']) { echo '<p><a class="btn ghost" href="' . h($o['url']) . '" rel="nofollow noopener" target="_blank">事業所のサイトを開く</a></p>'; }
     echo '</div>';
+    office_extra($db, $o);
     op_box($o['name'], 'office', 'このページの内容は、事業所が都道府県等に報告し、国の「障害福祉サービス等情報公表システム」で公表されているデータです。' . '内容を直すときは、公表システムでの報告内容を更新してください。当サイトは年2回（3月末・9月末時点）のオープンデータで更新します。' . '法人の事業所一覧や地域の就労支援事業所の一覧を自社のサイトで出したい場合は、<a href="https://kappstore.exbridge.jp/app.php?id=790cee5b922df2e4&amp;ref=kshuro-office" target="_blank" rel="noopener">このシステムのオンプレミス版</a>があります。');
-    $near = nearby($db, (float)$o['lat'], (float)$o['lon'], 5, '', 12);
     echo '<h2>この事業所の近くにある就労支援事業所</h2>';
-    $shown = 0;
-    foreach ($near as $r) { if ((int)$r['id'] === (int)$o['id']) { continue; } office_card($r); $shown++; if ($shown >= 8) { break; } }
-    if (!$shown) { echo '<p class="lead">半径5km以内に、ほかの事業所は公表データにありません。</p>'; }
+    if (!empty($o['geo_rough'])) {
+        // 公表データの位置が区役所などの代表点で、距離を出すと誤って見える（2026-12-29・khoudei と同じ）
+        echo '<p class="lead">この事業所は公表データの位置が大まかなため、距離では探せません。' . h($o['pref'] . $o['city_key']) . 'の一覧から探してください。</p>';
+    } else {
+        $near = nearby($db, (float)$o['lat'], (float)$o['lon'], 5, '', 24);
+        $shown = 0;
+        foreach ($near as $r) { if ((int)$r['id'] === (int)$o['id'] || !empty($r['geo_rough'])) { continue; } office_card($r); $shown++; if ($shown >= 8) { break; } }
+        if (!$shown) { echo '<p class="lead">半径5km以内に、ほかの事業所は公表データにありません。</p>'; }
+    }
     echo '<p><a class="btn ghost" href="' . h($SELF . '/city/' . rawurlencode($o['pref']) . '/' . rawurlencode($o['city_key'])) . '">'
        . h($o['pref'] . $o['city_key']) . 'の就労支援事業所をまとめて見る</a></p>';
     foot_html();

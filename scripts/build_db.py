@@ -111,8 +111,12 @@ def schema(conn: sqlite3.Connection) -> None:
       capacity INTEGER,
       hours_weekday TEXT, hours_sat TEXT, hours_sun TEXT, hours_holiday TEXT,
       closed TEXT, note TEXT,
-      designator TEXT, area_code TEXT);
+      designator TEXT, area_code TEXT,
+      wd_end INTEGER,                  -- 平日の終わりの時刻（0時からの分）。地域の中での比較に使う
+      sat_open INTEGER, hol_open INTEGER,
+      geo_rough INTEGER DEFAULT 0);    -- 違う住所が3つ以上同じ座標に重なっている（区役所などの代表点）。距離を出さない
     CREATE INDEX offices_city ON offices(pref, city_key);
+    CREATE INDEX offices_place ON offices(pref, city, addr);
     CREATE INDEX offices_kind ON offices(kind);
     CREATE INDEX offices_core ON offices(name_core);
     CREATE INDEX offices_geo ON offices(lat, lon);
@@ -268,6 +272,124 @@ def fix_ids(conn) -> None:
     IDMAP.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+# ── 時間帯 ─────────────────────────────────────────────
+def norm_hours(s: str) -> str:
+    s = _ud.normalize("NFKC", s or "")
+    s = re.sub(r"[〜～~ー−–—‐]", "-", s)
+    return re.sub(r"\s+", "", s)
+
+
+def end_minutes(s: str):
+    """「09:00-17:30」「10:00-12:00,13:00-18:00」の一番遅い終わりの時刻（分）。読めなければ None。"""
+    ends = [int(h) * 60 + int(m) for h, m in re.findall(r"-(\d{1,2}):(\d{2})", norm_hours(s))]
+    return max(ends) if ends else None
+
+
+def fill_hours(conn) -> None:
+    rows = conn.execute("SELECT id, hours_weekday, hours_sat, hours_holiday FROM offices").fetchall()
+    conn.executemany("UPDATE offices SET wd_end=?, sat_open=?, hol_open=? WHERE id=?",
+                     [(end_minutes(w), 1 if (s or "").strip() else 0, 1 if (h or "").strip() else 0, i) for i, w, s, h in rows])
+
+
+# ── 公表データでの履歴（11時点）── khoudei と同じ決まり ─────────────
+# 事業所番号は「従たる事業所」と共有されることがあるので、その時点・種別で番号が1件だけのときだけ追う。
+# 公表された時点は開設日ではない（自治体の登録が遅れた分も混ざる）。画面でもそう書く。
+HIST_FIELDS = ("name", "corp", "capacity", "hours")
+
+
+def _nkl(s: str) -> str:
+    return _nk(s).lower()
+
+
+def corp_norm(s: str) -> str:
+    s = _nk(s)
+    for a, b in (("(株)", "株式会社"), ("(有)", "有限会社"), ("(同)", "合同会社"), ("(福)", "社会福祉法人"), ("(特非)", "特定非営利活動法人")):
+        s = s.replace(a, b)
+    return s.lower()
+
+
+def build_history(conn, tps) -> int:
+    conn.executescript("""DROP TABLE IF EXISTS history;
+    CREATE TABLE history (kind TEXT NOT NULL, office_no TEXT NOT NULL, first_tp TEXT NOT NULL, n_tp INTEGER NOT NULL,
+      changes TEXT NOT NULL, PRIMARY KEY (kind, office_no));""")
+    seq: dict = {}
+    shared: set = set()
+    for tp in tps:
+        for code, kind in KINDS.items():
+            p = RAW / tp / f"{tp}_{code}.zip"
+            if not p.exists():
+                continue
+            seen: dict = {}
+            for r in read_csv(p):
+                no = r["事業所番号"].strip()
+                if not no:
+                    continue
+                if no in seen:
+                    shared.add((kind, no)); continue
+                seen[no] = r
+            for no, r in seen.items():
+                seq.setdefault((kind, no), []).append((tp, {
+                    "name": (r["事業所の名称"].strip(), _nkl(r["事業所の名称"])),
+                    "corp": (r["法人の名称"].strip(), corp_norm(r["法人の名称"])),
+                    "capacity": (r["定員"].strip(), r["定員"].strip()),
+                    "hours": (r["利用可能な時間帯（平日）"].strip(), norm_hours(r["利用可能な時間帯（平日）"])),
+                }))
+    n = 0
+    for kind, no in conn.execute("SELECT DISTINCT kind, office_no FROM offices WHERE office_no <> ''").fetchall():
+        if (kind, no) in shared or (kind, no) not in seq:
+            continue
+        s = seq[(kind, no)]
+        ch = []
+        for (tp0, a), (tp1, b) in zip(s, s[1:]):
+            for f in HIST_FIELDS:
+                if a[f][1] != b[f][1] and a[f][1] and b[f][1]:
+                    ch.append([tp1, f, a[f][0], b[f][0]])
+        conn.execute("INSERT INTO history VALUES (?,?,?,?,?)", (kind, no, s[0][0], len(s), json.dumps(ch, ensure_ascii=False)))
+        n += 1
+    return n
+
+
+# ── 同じ法人の放課後等デイ・グループホーム（khoudei・kghome の SQLite から）──────────
+# 子どものころの通い先と、働きながらの住まいを、同じ法人と近くで探せるようにする。
+# **khoudei・kghome の番号はあちらの SQLite のもの（番号の表で固定済み）。** あちらを作り直したら、こちらも作り直す。
+OTHERS = {"khoudei": Path(os.environ.get("KHOUDEI_DB", ROOT.parent / "khoudei/php/khoudei_data/khoudei.sqlite")),
+          "kghome": Path(os.environ.get("KGHOME_DB", ROOT.parent / "kghome/php/kghome_data/kghome.sqlite"))}
+
+
+def build_others(conn) -> int:
+    conn.executescript("""DROP TABLE IF EXISTS others;
+    CREATE TABLE others (navi TEXT NOT NULL, oid INTEGER NOT NULL, kind TEXT, name TEXT, corp TEXT, corp_no TEXT,
+      pref TEXT, city TEXT, addr TEXT, lat REAL, lon REAL, capacity INTEGER, geo_rough INTEGER DEFAULT 0);
+    CREATE INDEX others_corp ON others(corp_no);
+    CREATE INDEX others_geo ON others(lat, lon);""")
+    n = 0
+    for navi, path in OTHERS.items():
+        if not path.exists():
+            print(f"  ! {navi} の SQLite が無い（{path}）。同じ法人の欄は出ない")
+            continue
+        c = sqlite3.connect(path)
+        rows = c.execute("SELECT id, kind, name, corp, corp_no, pref, city, addr, lat, lon, capacity FROM offices").fetchall()
+        c.close()
+        conn.executemany("INSERT INTO others VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0)", [(navi, *r) for r in rows])
+        n += len(rows)
+    return n
+
+
+def mark_rough_geo(conn) -> int:
+    """公表データの緯度経度には、区役所などの代表点で入っているものがある（違う住所が何十件も同じ点に重なる）。
+    そういう点からの距離は「0.0 km」のように誤って見えるので、画面で距離を出さない印を付ける。"""
+    pts: dict = {}
+    for t in ("offices", "others"):
+        for lat, lon, a in conn.execute(f"SELECT lat, lon, coalesce(pref,'')||coalesce(city,'')||coalesce(addr,'') FROM {t} WHERE lat IS NOT NULL"):
+            pts.setdefault((round(lat, 6), round(lon, 6)), set()).add(_nk(a))
+    rough = [k for k, v in pts.items() if len(v) >= 3]
+    n = 0
+    for t in ("offices", "others"):
+        for lat, lon in rough:
+            n += conn.execute(f"UPDATE {t} SET geo_rough=1 WHERE round(lat,6)=? AND round(lon,6)=?", (lat, lon)).rowcount
+    return n
+
+
 def main() -> int:
     tps = timepoints()
     if not tps:
@@ -307,6 +429,7 @@ def main() -> int:
             n_off += 1
 
     fix_ids(conn)
+    fill_hours(conn)
 
     # 時点ごとに、(1) 市区町村別の件数を数え、(2) 事業所番号がいつ最後に載ったかを覚える。
     # 生データを丸ごと持つと 60MB を超える。画面が要るのはこの2つだけ。
@@ -351,6 +474,9 @@ def main() -> int:
         "built_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
     }
     conn.executemany("INSERT INTO meta (k,v) VALUES (?,?)", list(meta.items()))
+    print(f"公表データでの履歴 {build_history(conn, tps):,}件")
+    print(f"同じ法人・近くの放課後等デイとグループホーム {build_others(conn):,}件")
+    print(f"位置が大まかな（代表点の）事業所 {mark_rough_geo(conn):,}件")
     print(f"携帯番号を消した行 {scrub_mobile(conn)}")
     print(f"廃止を確かめて外した事業所 {apply_closed(conn)}")
     conn.commit()
