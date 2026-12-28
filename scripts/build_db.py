@@ -203,6 +203,71 @@ def apply_closed(db) -> int:
     return n
 
 
+# ── 事業所ページの番号を固定する（2026-12-29）─────────────────────────
+# 以前は INTEGER PRIMARY KEY の挿入順で番号が決まり、データを入れ替えるたびに /office/番号 が別の事業所を指していた
+# （2026-12-19 の入れ替えで、前の番号のほとんどが別の事業所になった）。Google に登録された URL が別の事業所になるので、
+# 番号は data/office_ids.tsv に残して使い回す。一度使った番号は、事業所が消えても別の事業所に回さない。
+# 最初は 12/19 より前の SQLite（9月の公開から Google が見ていた番号）から作る。khoudei と同じ決まり。
+import unicodedata as _ud
+
+IDMAP = ROOT / "data" / "office_ids.tsv"
+ID_SEED = OUT_DIR / (OUT.stem + ".sqlite.bak_20261219")
+
+
+def _nk(s: str) -> str:
+    return re.sub(r"\s+", "", _ud.normalize("NFKC", s or ""))
+
+
+def fix_ids(conn) -> None:
+    """offices を入れ終えた直後に呼ぶ。挿入順の番号を、番号の表の番号に付け替える。"""
+    if IDMAP.exists():
+        idmap = []
+        for ln in IDMAP.read_text(encoding="utf-8").splitlines()[1:]:
+            k, no, nm, i = ln.split("\t")
+            idmap.append((k, no, nm, int(i)))
+    elif ID_SEED.exists():
+        c = sqlite3.connect(ID_SEED)
+        idmap = [(k, no or "", _nk(nm), int(i)) for i, k, no, nm in c.execute("SELECT id, kind, office_no, name FROM offices")]
+        c.close()
+        print(f"  番号の表を {ID_SEED.name} から作った（{len(idmap):,}件）")
+    else:
+        idmap = []
+    exact: dict = {}
+    by_no: dict = {}
+    for k, no, nm, i in idmap:
+        exact.setdefault((k, no, nm), []).append(i)
+        if no:
+            by_no.setdefault((k, no), []).append(i)
+    rows = conn.execute("SELECT id, kind, coalesce(office_no,''), name FROM offices ORDER BY id").fetchall()
+    old_max = max([i for *_, i in idmap] or [0])
+    nxt = old_max + 1
+    used: set = set(); new_id: dict = {}; added = []
+    for rid, k, no, nm in rows:                      # 1回目: 名前まで一致
+        for i in exact.get((k, no, _nk(nm)), []):
+            if i not in used:
+                new_id[rid] = i; used.add(i); break
+    renamed = 0
+    for rid, k, no, nm in rows:                      # 2回目: 名前が変わった（同じ種別・事業所番号の番号が1つだけ空いている）
+        if rid in new_id:
+            continue
+        cand = [i for i in by_no.get((k, no), []) if i not in used]
+        if len(cand) == 1:
+            new_id[rid] = cand[0]; used.add(cand[0]); added.append((k, no, _nk(nm), cand[0])); renamed += 1
+    for rid, k, no, nm in rows:                      # 3回目: 新しい事業所
+        if rid not in new_id:
+            new_id[rid] = nxt; used.add(nxt); added.append((k, no, _nk(nm), nxt)); nxt += 1
+    off = nxt + 10_000_000
+    conn.execute("UPDATE offices SET id = id + ?", (off,))
+    conn.executemany("UPDATE offices SET id = ? WHERE id = ?", [(n, rid + off) for rid, n in new_id.items()])
+    print(f"  番号: 前と同じ {len(rows) - len(added):,}・名前が変わって引き継いだ {renamed:,}・新しい事業所 {len(added) - renamed:,}")
+    IDMAP.parent.mkdir(parents=True, exist_ok=True)
+    seen = set(); lines = ["kind\toffice_no\tname\tid"]
+    for e in idmap + added:
+        if e not in seen:
+            seen.add(e); lines.append("\t".join(map(str, e)))
+    IDMAP.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def main() -> int:
     tps = timepoints()
     if not tps:
@@ -240,6 +305,8 @@ def main() -> int:
                 r["定休日"].strip(), r["利用可能曜日特記事項（留意事項）"].strip(),
                 r["指定機関名"].strip(), r["都道府県コード又は市区町村コード"].strip()))
             n_off += 1
+
+    fix_ids(conn)
 
     # 時点ごとに、(1) 市区町村別の件数を数え、(2) 事業所番号がいつ最後に載ったかを覚える。
     # 生データを丸ごと持つと 60MB を超える。画面が要るのはこの2つだけ。
