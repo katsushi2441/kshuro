@@ -50,6 +50,8 @@ def main() -> int:
         (ROOT / "scripts" / "fetch_sfk.py", "scripts/fetch_sfk.py"),
         (ROOT / "scripts" / "build_db.py", "scripts/build_db.py"),
         (ROOT / "data" / "closed.json", "data/closed.json"),
+        # 事業所ページの番号の表。無いと build_db.py で作り直したときに番号が同梱のデータとずれる（2026-12-29）
+        (ROOT / "data" / "office_ids.tsv", "data/office_ids.tsv"),
     ]
     missing = [str(s) for s, _ in files if not s.exists()]
     if missing:

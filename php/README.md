@@ -61,6 +61,9 @@ python3 scripts/fetch_sfk.py --all   # ZIP を落とす
 python3 scripts/build_db.py          # → kshuro_data/kshuro.sqlite
 ```
 
+事業所ページの番号（`/office/番号`）は `data/office_ids.tsv` に残して使い回します。作り直しても同じ事業所は同じ番号のままで、
+検索エンジンに登録された URL が別の事業所を指すことはありません。このファイルは消さずに置いておいてください。
+
 配布 ZIP は「時点 × サービス種別」で分かれています。`_46` はB型であって三重県ではありません。
 CSV は **UTF-8 BOM付き**です（cp932 でも decode 自体は通ってしまい、列名が化けたまま動きます）。
 
